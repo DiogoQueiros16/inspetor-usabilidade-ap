@@ -1,5 +1,5 @@
 // Dados de exemplo do Activity Provider "Inspetor de Usabilidade".
-// Nesta fase (tópico 4, semana 1) não há base de dados: os catálogos são fixos
+// Nesta fase (tópico 4) não há base de dados: os catálogos são fixos
 // e as instâncias criadas no deploy ficam em memória.
 
 const conjuntosHeuristicas = {
@@ -51,37 +51,49 @@ const jsonParams = [
   { name: "tempo_limite_min", type: "integer" }
 ];
 
-// Resposta de analytics_list_url (proposta do tópico 2, secção 4).
-const listaAnalytics = {
-  qualAnalytics: [
-    { name: "Mapa de problemas assinalados", type: "URL" }
-  ],
-  quantAnalytics: [
-    { name: "Acedeu à atividade", type: "boolean" },
-    { name: "Consultou as instruções", type: "boolean" },
-    { name: "Marcações efetuadas", type: "integer" },
-    { name: "Avaliação submetida", type: "boolean" },
-    { name: "Problemas encontrados", type: "integer" },
-    { name: "Percentagem de problemas encontrados", type: "integer" },
-    { name: "Falsos positivos", type: "integer" },
-    { name: "Heurísticas corretamente identificadas", type: "integer" },
-    { name: "Tempo total (min)", type: "integer" }
-  ]
-};
-
-// Analytics de exemplo de três alunos: um que terminou, um a meio e um que só acedeu.
-const alunosExemplo = [
+// Sessões de exemplo de três alunos: um que terminou, um a meio e um que só acedeu.
+// Os analytics já não estão aqui: são calculados a partir das sessões pelo
+// DiretorAnalytics (padrão Builder, pasta analytics/). O "resultado" é o que o
+// Avaliador grava no momento da submissão (numa fase posterior).
+const sessoesExemplo = [
   {
     inveniraStdID: "1001",
-    valores: [true, true, 7, true, 5, 63, 2, 4, 17]
+    interfaceAlvo: "carrinho-compras-v1",
+    inicio: "2026-11-30T10:00:00Z",
+    instrucoesConsultadas: true,
+    marcacoes: [
+      { zona: "botao-remover", heuristica: 3 },
+      { zona: "total-sem-portes", heuristica: 1 },
+      { zona: "codigo-promocional", heuristica: 9 },
+      { zona: "icone-sem-legenda", heuristica: 6 },
+      { zona: "quantidade-negativa", heuristica: 5 },
+      { zona: "cabecalho", heuristica: 8 },
+      { zona: "rodape", heuristica: 4 }
+    ],
+    submetidaEm: "2026-11-30T10:17:00Z",
+    resultado: { problemasPlantados: 8, encontrados: 5, falsosPositivos: 2, heuristicasCorretas: 4 }
   },
   {
     inveniraStdID: "1002",
-    valores: [true, false, 3, false, 0, 0, 0, 0, 0]
+    interfaceAlvo: "formulario-inscricao-v1",
+    inicio: "2026-11-30T10:05:00Z",
+    instrucoesConsultadas: false,
+    marcacoes: [
+      { zona: "campo-data", heuristica: 5 },
+      { zona: "mensagem-erro", heuristica: 9 },
+      { zona: "botao-enviar", heuristica: 1 }
+    ],
+    submetidaEm: null,
+    resultado: null
   },
   {
     inveniraStdID: "1003",
-    valores: [true, true, 0, false, 0, 0, 0, 0, 0]
+    interfaceAlvo: "marcacao-consultas-v1",
+    inicio: "2026-11-30T10:12:00Z",
+    instrucoesConsultadas: true,
+    marcacoes: [],
+    submetidaEm: null,
+    resultado: null
   }
 ];
 
@@ -89,6 +101,5 @@ module.exports = {
   conjuntosHeuristicas,
   interfacesAlvo,
   jsonParams,
-  listaAnalytics,
-  alunosExemplo
+  sessoesExemplo
 };

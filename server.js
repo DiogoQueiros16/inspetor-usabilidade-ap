@@ -1,16 +1,20 @@
 // Activity Provider "Inspetor de Usabilidade" para a Inven!RA.
-// Tópico 4, semana 1: os cinco Web services de URL fixo do ficheiro de registo
+// Tópico 4: os cinco Web services de URL fixo do ficheiro de registo
 // (configuração, parâmetros, deploy, lista de analytics e analytics), com dados de exemplo.
+// Semanas 2-3: padrão de criação Builder (pasta analytics/) para montar os analytics.
+// O mesmo DiretorAnalytics produz três representações: a lista de analytics_list_url,
+// o JSON de analytics_url e a página HTML do analytic qualitativo.
 // O serviço "Provide activity" (POST ao URL da instância) fica para uma fase posterior.
 
 const express = require("express");
+const { conjuntosHeuristicas, interfacesAlvo, jsonParams } = require("./dados");
+const GestorSessoes = require("./gestor-sessoes");
 const {
-  conjuntosHeuristicas,
-  interfacesAlvo,
-  jsonParams,
-  listaAnalytics,
-  alunosExemplo
-} = require("./dados");
+  DiretorAnalytics,
+  ConstrutorListaAnalytics,
+  ConstrutorAnalyticsInvenira,
+  ConstrutorPerfilHtml
+} = require("./analytics");
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -38,8 +42,10 @@ app.use((err, req, res, next) => {
   next(err);
 });
 
-// Instâncias criadas pelo deploy (em memória nesta fase).
-const instancias = new Map();
+// Composição no arranque: um só GestorSessoes (estado em memória nesta fase),
+// injetado no DiretorAnalytics, em vez de cada módulo o ir buscar por require.
+const gestorSessoes = new GestorSessoes();
+const diretorAnalytics = new DiretorAnalytics(gestorSessoes);
 
 function urlBase(req) {
   return `${req.protocol}://${req.get("host")}`;
@@ -197,44 +203,35 @@ app.get(`${BASE}/deploy`, (req, res) => {
   if (!activityID) {
     return res.status(400).json({ erro: "Falta o parâmetro activityID." });
   }
-  if (!instancias.has(activityID)) {
-    instancias.set(activityID, { criadaEm: new Date().toISOString(), sessoes: new Map() });
-  }
+  gestorSessoes.criarInstancia(activityID);
   const url = `${urlBase(req)}${BASE}/atividade/${encodeURIComponent(activityID)}`;
   res.type("text/plain").send(url);
 });
 
 // ---------------------------------------------------------------------------
 // 4. analytics_list_url: lista de analytics recolhidos (GET)
+// Builder: cliente cria o ConstrutorListaAnalytics, o Director constrói, o cliente
+// pede o resultado. Sem activityID o Director só declara os analytics.
 // ---------------------------------------------------------------------------
-app.get(`${BASE}/lista-analytics`, (req, res) => res.json(listaAnalytics));
+app.get(`${BASE}/lista-analytics`, (req, res) => {
+  const construtor = new ConstrutorListaAnalytics();
+  diretorAnalytics.construir(construtor);
+  res.json(construtor.obterResultado());
+});
 
 // ---------------------------------------------------------------------------
 // 5. analytics_url: analytics de todos os alunos de uma instância (POST {activityID})
-// Nesta fase devolve dados de exemplo para qualquer activityID.
+// Builder: mesmo Director, outro construtor concreto (formato da Inven!RA).
+// Nesta fase as sessões são de exemplo, para qualquer activityID.
 // ---------------------------------------------------------------------------
 app.post(`${BASE}/analytics`, (req, res) => {
   const activityID = req.body && req.body.activityID;
   if (!activityID) {
     return res.status(400).json({ erro: "O corpo do pedido deve ser JSON com o campo activityID." });
   }
-  const base = `${urlBase(req)}${BASE}`;
-  const resposta = alunosExemplo.map((aluno) => ({
-    inveniraStdID: aluno.inveniraStdID,
-    quantAnalytics: listaAnalytics.quantAnalytics.map((a, i) => ({
-      name: a.name,
-      type: a.type,
-      value: aluno.valores[i]
-    })),
-    qualAnalytics: [
-      {
-        name: "Mapa de problemas assinalados",
-        type: "URL",
-        value: `${base}/mapa/${encodeURIComponent(activityID)}/${encodeURIComponent(aluno.inveniraStdID)}`
-      }
-    ]
-  }));
-  res.json(resposta);
+  const construtor = new ConstrutorAnalyticsInvenira();
+  diretorAnalytics.construir(construtor, { activityID, urlBase: urlBase(req) + BASE });
+  res.json(construtor.obterResultado());
 });
 
 app.get(`${BASE}/analytics`, (req, res) => {
@@ -256,14 +253,19 @@ app.all(`${BASE}/atividade/:activityID`, (req, res) => {
   );
 });
 
-// Analytic qualitativo: mapa de problemas assinalados (versão de exemplo).
+// Analytic qualitativo "Mapa de problemas assinalados" (VisualizadorMapa).
+// Builder: mesmo Director, terceiro construtor concreto (página HTML do aluno).
 app.get(`${BASE}/mapa/:activityID/:stdID`, (req, res) => {
-  res.type("html").send(
-    `<!doctype html><meta charset="utf-8"><title>Mapa de problemas assinalados</title>` +
-    `<h2>Mapa de problemas assinalados</h2>` +
-    `<p>Instância: ${escapeHtml(req.params.activityID)} · Aluno Inven!RA: ${escapeHtml(req.params.stdID)}</p>` +
-    `<p>Página de exemplo. Numa fase posterior mostra a interface com as marcações do aluno sobrepostas.</p>`
+  const { activityID, stdID } = req.params;
+  const construtor = new ConstrutorPerfilHtml(
+    `Mapa de problemas assinalados – instância ${activityID}`
   );
+  diretorAnalytics.construir(construtor, {
+    activityID,
+    inveniraStdID: stdID,
+    urlBase: urlBase(req) + BASE
+  });
+  res.status(construtor.temAlunos() ? 200 : 404).type("html").send(construtor.obterResultado());
 });
 
 app.use((req, res) => res.status(404).json({ erro: "Recurso não encontrado.", registo: registo(req) }));
