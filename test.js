@@ -1,4 +1,4 @@
-// Testa o padrão Builder (só em local) e os cinco serviços contra um servidor local ou publicado.
+// Testa os padrões Builder e Facade (só em local) e os cinco serviços contra um servidor local ou publicado.
 // Uso: node test.js                          (arranca o servidor numa porta livre)
 //      node test.js https://xxxx.onrender.com (testa o serviço publicado)
 
@@ -147,6 +147,58 @@ function testarBuilder() {
   return falhas;
 }
 
+// Testes do padrão Facade sem HTTP: a fachada com um gestor falso, para provar que
+// só fala com o subsistema (e que o subsistema continua utilizável sem ela).
+function testarFachada() {
+  const { FachadaInspetor } = require("./fachada");
+  const { DiretorAnalytics, ConstrutorAnalyticsInvenira } = require("./analytics");
+  const sessoes = require("./dados").sessoesExemplo;
+  const chamadas = [];
+  const gestorFalso = {
+    criarInstancia: (id) => chamadas.push(["criarInstancia", id]),
+    obterSessoes: (id) => { chamadas.push(["obterSessoes", id]); return sessoes; }
+  };
+  const fachada = new FachadaInspetor(gestorFalso);
+  let falhas = 0;
+  function caso(nome, fn) {
+    try { fn(); console.log("OK   [Facade] " + nome); }
+    catch (e) { falhas++; console.log("FALHA [Facade] " + nome + ": " + e.message); }
+  }
+
+  caso("registarInstancia delega no gestor", () => {
+    fachada.registarInstancia("a1");
+    assert.deepStrictEqual(chamadas.pop(), ["criarInstancia", "a1"]);
+  });
+
+  caso("listaAnalytics devolve o contrato sem pedir sessões", () => {
+    chamadas.length = 0;
+    const lista = fachada.listaAnalytics();
+    assert.strictEqual(lista.quantAnalytics.length, 9);
+    assert.strictEqual(lista.qualAnalytics.length, 1);
+    assert.strictEqual(chamadas.length, 0);
+  });
+
+  caso("analyticsInstancia é igual ao resultado do Builder usado diretamente", () => {
+    const direto = new ConstrutorAnalyticsInvenira();
+    new DiretorAnalytics(gestorFalso).construir(direto, { activityID: "x", urlBase: "http://h/i" });
+    assert.deepStrictEqual(fachada.analyticsInstancia("x", "http://h/i"), direto.obterResultado());
+  });
+
+  caso("paginaAluno distingue aluno existente de inexistente", () => {
+    const sim = fachada.paginaAluno("x", "1001", "http://h/i");
+    assert.ok(sim.encontrado && sim.html.includes("Aluno Inven!RA 1001"));
+    assert.strictEqual(fachada.paginaAluno("x", "9999", "http://h/i").encontrado, false);
+  });
+
+  caso("o Director pode ser injetado (testabilidade)", () => {
+    const falso = { construir: (c) => c.declararQuantitativo("só um", "integer") };
+    const f = new FachadaInspetor(gestorFalso, falso);
+    assert.deepStrictEqual(f.listaAnalytics().quantAnalytics, [{ name: "só um", type: "integer" }]);
+  });
+
+  return falhas;
+}
+
 (async () => {
   let base = process.argv[2];
   let servidor;
@@ -157,7 +209,7 @@ function testarBuilder() {
     base = "http://localhost:" + servidor.address().port;
   }
   base = base.replace(/\/+$/, "");
-  let falhas = servidor ? testarBuilder() : 0;
+  let falhas = servidor ? testarBuilder() + testarFachada() : 0;
   console.log("A testar " + base);
   falhas += await testar(base);
   if (servidor) servidor.close();

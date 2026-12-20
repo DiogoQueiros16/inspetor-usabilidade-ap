@@ -1,20 +1,17 @@
 // Activity Provider "Inspetor de Usabilidade" para a Inven!RA.
 // Tópico 4: os cinco Web services de URL fixo do ficheiro de registo
 // (configuração, parâmetros, deploy, lista de analytics e analytics), com dados de exemplo.
-// Semanas 2-3: padrão de criação Builder (pasta analytics/) para montar os analytics.
-// O mesmo DiretorAnalytics produz três representações: a lista de analytics_list_url,
-// o JSON de analytics_url e a página HTML do analytic qualitativo.
+// Padrão de criação Builder (pasta analytics/) para montar os analytics:
+// o mesmo DiretorAnalytics produz a lista de analytics_list_url, o JSON de
+// analytics_url e a página HTML do analytic qualitativo.
+// Tópico 5: padrão de estrutura Facade (pasta fachada/). As rotas só falam com a
+// FachadaInspetor; já não conhecem o GestorSessoes, o Director nem os construtores.
 // O serviço "Provide activity" (POST ao URL da instância) fica para uma fase posterior.
 
 const express = require("express");
 const { conjuntosHeuristicas, interfacesAlvo, jsonParams } = require("./dados");
 const GestorSessoes = require("./gestor-sessoes");
-const {
-  DiretorAnalytics,
-  ConstrutorListaAnalytics,
-  ConstrutorAnalyticsInvenira,
-  ConstrutorPerfilHtml
-} = require("./analytics");
+const { FachadaInspetor } = require("./fachada");
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -43,9 +40,8 @@ app.use((err, req, res, next) => {
 });
 
 // Composição no arranque: um só GestorSessoes (estado em memória nesta fase),
-// injetado no DiretorAnalytics, em vez de cada módulo o ir buscar por require.
-const gestorSessoes = new GestorSessoes();
-const diretorAnalytics = new DiretorAnalytics(gestorSessoes);
+// injetado na fachada, em vez de cada módulo o ir buscar por require.
+const fachada = new FachadaInspetor(new GestorSessoes());
 
 function urlBase(req) {
   return `${req.protocol}://${req.get("host")}`;
@@ -203,25 +199,20 @@ app.get(`${BASE}/deploy`, (req, res) => {
   if (!activityID) {
     return res.status(400).json({ erro: "Falta o parâmetro activityID." });
   }
-  gestorSessoes.criarInstancia(activityID);
+  fachada.registarInstancia(activityID);
   const url = `${urlBase(req)}${BASE}/atividade/${encodeURIComponent(activityID)}`;
   res.type("text/plain").send(url);
 });
 
 // ---------------------------------------------------------------------------
 // 4. analytics_list_url: lista de analytics recolhidos (GET)
-// Builder: cliente cria o ConstrutorListaAnalytics, o Director constrói, o cliente
-// pede o resultado. Sem activityID o Director só declara os analytics.
+// Facade: a fachada escolhe o construtor do Builder e devolve o contrato.
 // ---------------------------------------------------------------------------
-app.get(`${BASE}/lista-analytics`, (req, res) => {
-  const construtor = new ConstrutorListaAnalytics();
-  diretorAnalytics.construir(construtor);
-  res.json(construtor.obterResultado());
-});
+app.get(`${BASE}/lista-analytics`, (req, res) => res.json(fachada.listaAnalytics()));
 
 // ---------------------------------------------------------------------------
 // 5. analytics_url: analytics de todos os alunos de uma instância (POST {activityID})
-// Builder: mesmo Director, outro construtor concreto (formato da Inven!RA).
+// Facade: o mesmo pedido à fachada, agora com os valores de cada aluno.
 // Nesta fase as sessões são de exemplo, para qualquer activityID.
 // ---------------------------------------------------------------------------
 app.post(`${BASE}/analytics`, (req, res) => {
@@ -229,9 +220,7 @@ app.post(`${BASE}/analytics`, (req, res) => {
   if (!activityID) {
     return res.status(400).json({ erro: "O corpo do pedido deve ser JSON com o campo activityID." });
   }
-  const construtor = new ConstrutorAnalyticsInvenira();
-  diretorAnalytics.construir(construtor, { activityID, urlBase: urlBase(req) + BASE });
-  res.json(construtor.obterResultado());
+  res.json(fachada.analyticsInstancia(activityID, urlBase(req) + BASE));
 });
 
 app.get(`${BASE}/analytics`, (req, res) => {
@@ -254,18 +243,11 @@ app.all(`${BASE}/atividade/:activityID`, (req, res) => {
 });
 
 // Analytic qualitativo "Mapa de problemas assinalados" (VisualizadorMapa).
-// Builder: mesmo Director, terceiro construtor concreto (página HTML do aluno).
+// Facade: a fachada devolve a página do aluno e se o aluno existe.
 app.get(`${BASE}/mapa/:activityID/:stdID`, (req, res) => {
   const { activityID, stdID } = req.params;
-  const construtor = new ConstrutorPerfilHtml(
-    `Mapa de problemas assinalados – instância ${activityID}`
-  );
-  diretorAnalytics.construir(construtor, {
-    activityID,
-    inveniraStdID: stdID,
-    urlBase: urlBase(req) + BASE
-  });
-  res.status(construtor.temAlunos() ? 200 : 404).type("html").send(construtor.obterResultado());
+  const { encontrado, html } = fachada.paginaAluno(activityID, stdID, urlBase(req) + BASE);
+  res.status(encontrado ? 200 : 404).type("html").send(html);
 });
 
 app.use((req, res) => res.status(404).json({ erro: "Recurso não encontrado.", registo: registo(req) }));

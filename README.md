@@ -1,6 +1,6 @@
 # Inspetor de Usabilidade — Activity Provider para a Inven!RA
 
-Arquitetura e Padrões de Software (UAb), tópico 4. Diogo Queiroz.
+Arquitetura e Padrões de Software (UAb), tópicos 4 e 5. Diogo Queiroz.
 
 ## Serviços (ficheiro de registo)
 
@@ -29,11 +29,22 @@ representações dos analytics, sempre com os mesmos nomes e pela mesma ordem:
 | ConcreteBuilder | `ConstrutorPerfilHtml` | página do analytic qualitativo |
 | Client | rotas em `server.js` | escolhe o construtor e pede `obterResultado()` |
 
+## Padrão de estrutura: Facade (tópico 5)
+
+Pasta `fachada/`. As rotas de `server.js` deixaram de conhecer o `GestorSessoes`, o
+`DiretorAnalytics` e os três construtores do Builder: falam só com a `FachadaInspetor`.
+
+| Papel | Classe |
+|---|---|
+| Facade | `FachadaInspetor` (`registarInstancia`, `listaAnalytics`, `analyticsInstancia`, `paginaAluno`) |
+| Classes do subsistema | `GestorSessoes`, `DiretorAnalytics`, `ConstrutorListaAnalytics`, `ConstrutorAnalyticsInvenira`, `ConstrutorPerfilHtml` |
+| Client | rotas em `server.js` |
+
 ## Executar
 
 ```
 npm install
 npm start      # http://localhost:3000/inspetor/
-npm test       # 14 testes (Builder + serviços)
+npm test       # 19 testes (Builder, Facade e serviços)
 node test.js https://inspetor-usabilidade.onrender.com   # testa o serviço publicado
 ```
